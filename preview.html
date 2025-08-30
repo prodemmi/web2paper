@@ -1,0 +1,617 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Web2Paper Preview</title>
+    <style>
+      * {
+        margin: 0;
+        padding: 0;
+        box-sizing: border-box;
+      }
+
+      body {
+        font-family: system-ui, -apple-system, sans-serif;
+        height: 100vh;
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        grid-template-rows: 60px 1fr;
+        background: #1a1a1a;
+        color: #fff;
+        overflow: hidden;
+      }
+
+      .header {
+        grid-column: 1 / -1;
+        background: #2d2d2d;
+        display: flex;
+        align-items: center;
+        padding: 0 20px;
+        gap: 15px;
+        border-bottom: 1px solid #444;
+      }
+
+      .header h1 {
+        font-size: 18px;
+        font-weight: 600;
+      }
+
+      .file-input {
+        position: relative;
+        overflow: hidden;
+        display: inline-block;
+        background: #4a90e2;
+        color: white;
+        padding: 8px 16px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: background 0.2s;
+      }
+
+      .file-input input[type="file"] {
+        position: absolute;
+        left: -9999px;
+      }
+
+      .file-input label {
+        padding: 0;
+        cursor: pointer;
+      }
+
+      .file-btn,
+      .btn {
+        background: #4a90e2;
+        color: white;
+        padding: 10px 16px;
+        border: none;
+        border-radius: 4px;
+        cursor: pointer;
+        font-size: 14px;
+        transition: background 0.2s;
+      }
+
+      .file-btn:hover,
+      .btn:hover {
+        background: #357abd;
+      }
+
+      .select-group {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+      }
+
+      .select-group label {
+        font-size: 12px;
+        color: #ccc;
+      }
+
+      .select-group select {
+        background: #3d3d3d;
+        color: #fff;
+        border: 1px solid #555;
+        padding: 6px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        cursor: pointer;
+      }
+
+      .select-group select:focus {
+        outline: none;
+        border-color: #4a90e2;
+      }
+
+      .status {
+        font-size: 12px;
+        padding: 4px 8px;
+        border-radius: 4px;
+        margin-left: auto;
+        max-width: 300px;
+      }
+
+      .status.loading {
+        background: #f39c12;
+      }
+      .status.success {
+        background: #27ae60;
+      }
+      .status.error {
+        background: #e74c3c;
+      }
+      .status.warning {
+        background: #e67e22;
+      }
+
+      .editor-panel {
+        background: #2d2d2d;
+        display: flex;
+        flex-direction: column;
+        border-right: 1px solid #444;
+        height: calc(100vh - 60px);
+      }
+
+      .panel-header {
+        background: #3d3d3d;
+        padding: 12px 20px;
+        border-bottom: 1px solid #444;
+        font-size: 14px;
+        font-weight: 600;
+      }
+
+      .editor {
+        flex: 1;
+        background: #1e1e1e;
+        color: #f8f8f2;
+        font-family: "Courier New", monospace;
+        font-size: 13px;
+        border: none;
+        padding: 20px;
+        resize: none;
+        outline: none;
+        line-height: 1.4;
+      }
+
+      .preview-panel {
+        background: #2d2d2d;
+        display: flex;
+        flex-direction: column;
+      }
+
+      .pdf-viewer {
+        flex: 1;
+        background: #1a1a1a;
+        position: relative;
+      }
+
+      .pdf-container {
+        width: 100%;
+        height: calc(100vh - 84px);
+        background: #1a1a1a;
+        display: flex;
+        justify-content: center;
+        align-items: flex-start;
+        padding: 20px;
+        overflow: auto;
+      }
+
+      .pdf-page {
+        position: relative;
+        margin: 0 auto 20px auto;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.5);
+        background: white;
+        border-radius: 4px;
+        display: flex;
+        justify-content: center;
+      }
+
+      .pdf-canvas {
+        display: block;
+        max-width: 100%;
+        height: auto;
+      }
+
+      .pdf-text-layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        overflow: hidden;
+        line-height: 1;
+      }
+
+      .pdf-text-layer span {
+        color: transparent;
+        position: absolute;
+        white-space: pre;
+        cursor: text;
+        transform-origin: 0% 0%;
+      }
+
+      .pdf-text-layer span::selection {
+        background: rgba(0, 0, 255, 0.3);
+      }
+
+      .loading-spinner {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        width: 40px;
+        height: 40px;
+        border: 3px solid #444;
+        border-top: 3px solid #4a90e2;
+        border-radius: 50%;
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        0% {
+          transform: translate(-50%, -50%) rotate(0deg);
+        }
+        100% {
+          transform: translate(-50%, -50%) rotate(360deg);
+        }
+      }
+
+      .placeholder {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        text-align: center;
+        color: #666;
+        max-width: 80%;
+        line-height: 1.4;
+      }
+
+      .error-details {
+        margin-top: 10px;
+        font-size: 12px;
+        color: #999;
+      }
+
+      @media (max-width: 768px) {
+        body {
+          grid-template-columns: 1fr;
+          grid-template-rows: 60px 1fr 1fr;
+        }
+
+        .header {
+          flex-wrap: wrap;
+          height: auto;
+          min-height: 60px;
+          padding: 10px 20px;
+        }
+
+        .editor-panel {
+          border-right: none;
+          border-bottom: 1px solid #444;
+          height: calc(50vh - 30px);
+        }
+
+        .pdf-container {
+          height: calc(50vh - 30px);
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="header">
+      <h1>Web2Paper Preview</h1>
+      <div class="file-input">
+        <input type="file" id="fileInput" accept=".html,.htm" />
+        <label for="fileInput" class="file-btn">Load HTML File</label>
+      </div>
+
+      <div class="select-group">
+        <label for="pageSize">Size:</label>
+        <select id="pageSize">
+          <option value="A4">A4</option>
+          <option value="Letter">Letter</option>
+          <option value="A3">A3</option>
+          <option value="A5">A5</option>
+          <option value="Legal">Legal</option>
+          <option value="Tabloid">Tabloid</option>
+        </select>
+      </div>
+
+      <div class="select-group">
+        <label for="pageOrientation">Orientation:</label>
+        <select id="pageOrientation">
+          <option value="Portrait">Portrait</option>
+          <option value="Landscape">Landscape</option>
+        </select>
+      </div>
+
+      <button class="btn" onclick="clearEditor()">Clear</button>
+      <button
+        class="btn"
+        id="cancelBtn"
+        onclick="cancelConversion()"
+        style="display: none; background: #e74c3c"
+      >
+        Cancel
+      </button>
+      <div id="status" class="status" style="display: none"></div>
+    </div>
+
+    <div class="editor-panel">
+      <div class="panel-header">HTML Editor</div>
+      <textarea
+        id="htmlEditor"
+        class="editor"
+        placeholder="Enter HTML or load a file..."
+      ></textarea>
+    </div>
+
+    <div class="preview-panel">
+      <div class="panel-header">PDF Preview</div>
+      <div class="pdf-viewer">
+        <div id="pdfContainer" class="pdf-container">
+          <div class="placeholder">Enter HTML content to see PDF preview</div>
+        </div>
+        <div
+          id="loadingSpinner"
+          class="loading-spinner"
+          style="display: none"
+        ></div>
+      </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+      pdfjsLib.GlobalWorkerOptions.workerSrc =
+        "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js";
+
+      const htmlEditor = document.getElementById("htmlEditor");
+      const pdfContainer = document.getElementById("pdfContainer");
+      const loadingSpinner = document.getElementById("loadingSpinner");
+      const status = document.getElementById("status");
+      const fileInput = document.getElementById("fileInput");
+      const pageSize = document.getElementById("pageSize");
+      const pageOrientation = document.getElementById("pageOrientation");
+      const cancelBtn = document.getElementById("cancelBtn");
+
+      let updateTimeout;
+      let currentScrollTop = 0;
+      let currentRequest = null;
+
+      htmlEditor.addEventListener("input", () => {
+        clearTimeout(updateTimeout);
+        updateTimeout = setTimeout(updatePreview, 500);
+      });
+
+      pageSize.addEventListener("change", updatePreview);
+      pageOrientation.addEventListener("change", updatePreview);
+
+      fileInput.addEventListener("change", async (e) => {
+        const file = e.target.files[0];
+        if (file) {
+          try {
+            const text = await file.text();
+            htmlEditor.value = text;
+            updatePreview();
+            showStatus("File loaded successfully", "success");
+          } catch (error) {
+            showStatus("Error loading file", "error");
+          }
+        }
+      });
+
+      function showStatus(message, type) {
+        status.textContent = message;
+        status.className = `status ${type}`;
+        status.style.display = "block";
+
+        if (type !== "loading") {
+          setTimeout(
+            () => {
+              status.style.display = "none";
+            },
+            type === "error" ? 5000 : 3000
+          );
+        }
+      }
+
+      function cancelConversion() {
+        if (currentRequest) {
+          currentRequest.abort();
+          currentRequest = null;
+        }
+        loadingSpinner.style.display = "none";
+        cancelBtn.style.display = "none";
+        showStatus("Conversion cancelled", "warning");
+      }
+
+      let currentPdfContainer = null;
+
+      function analyzeHTML(html) {
+        const warnings = [];
+
+        if (html.includes("@import")) {
+          warnings.push("CSS @import rules detected - may cause delays");
+        }
+
+        if (
+          html.match(/href=['"]https?:\/\/.*\.css['"]/) ||
+          html.match(/src=['"]https?:\/\/.*\.js['"]/)
+        ) {
+          warnings.push("External resources detected - may cause timeouts");
+        }
+
+        if (
+          html.match(/font-family:\s*['"][^'"]*['"]/) &&
+          !html.match(/Arial|Helvetica|serif|sans-serif|monospace/i)
+        ) {
+          warnings.push("Custom fonts detected - may not render correctly");
+        }
+
+        return warnings;
+      }
+
+      async function renderPDF(pdfData) {
+        try {
+          const pdf = await pdfjsLib.getDocument({ data: pdfData }).promise;
+          const container = document.createElement("div");
+
+          for (let pageNum = 1; pageNum <= pdf.numPages; pageNum++) {
+            const page = await pdf.getPage(pageNum);
+
+            const containerWidth = pdfContainer.clientWidth - 40;
+            const viewport = page.getViewport({ scale: 1 });
+            const scale = Math.min(containerWidth / viewport.width, 1.5);
+            const scaledViewport = page.getViewport({ scale });
+
+            const pageDiv = document.createElement("div");
+            pageDiv.className = "pdf-page";
+            pageDiv.style.width = scaledViewport.width + "px";
+            pageDiv.style.height = scaledViewport.height + "px";
+
+            const canvas = document.createElement("canvas");
+            const context = canvas.getContext("2d");
+            canvas.width = scaledViewport.width;
+            canvas.height = scaledViewport.height;
+            canvas.className = "pdf-canvas";
+
+            pageDiv.appendChild(canvas);
+
+            const textLayerDiv = document.createElement("div");
+            textLayerDiv.className = "pdf-text-layer";
+            textLayerDiv.style.width = scaledViewport.width + "px";
+            textLayerDiv.style.height = scaledViewport.height + "px";
+            pageDiv.appendChild(textLayerDiv);
+
+            container.appendChild(pageDiv);
+
+            await page.render({
+              canvasContext: context,
+              viewport: scaledViewport,
+            }).promise;
+
+            const textContent = await page.getTextContent();
+            pdfjsLib.renderTextLayer({
+              textContent: textContent,
+              container: textLayerDiv,
+              viewport: scaledViewport,
+              textDivs: [],
+            });
+          }
+
+          return container;
+        } catch (error) {
+          console.error("PDF rendering error:", error);
+          const errorDiv = document.createElement("div");
+          errorDiv.className = "placeholder";
+          errorDiv.innerHTML = `
+                    <div>Error rendering PDF</div>
+                    <div class="error-details">${error.message}</div>
+                `;
+          return errorDiv;
+        }
+      }
+
+      async function updatePreview() {
+        const html = htmlEditor.value.trim();
+
+        if (!html) {
+          pdfContainer.innerHTML =
+            '<div class="placeholder">Enter HTML content to see PDF preview</div>';
+          currentPdfContainer = null;
+          return;
+        }
+
+        if (currentRequest) {
+          currentRequest.abort();
+        }
+
+        const warnings = analyzeHTML(html);
+        if (warnings.length > 0) {
+          showStatus(`Warning: ${warnings[0]}`, "warning");
+        }
+
+        currentScrollTop = pdfContainer.scrollTop;
+        loadingSpinner.style.display = "block";
+        cancelBtn.style.display = "inline-block";
+        showStatus("Generating PDF...", "loading");
+
+        try {
+          const params = new URLSearchParams({
+            page_size: pageSize.value,
+            page_orientation: pageOrientation.value,
+          });
+
+          const controller = new AbortController();
+          currentRequest = controller;
+
+          const timeoutId = setTimeout(() => {
+            controller.abort();
+          }, 12000);
+
+          const response = await fetch(
+            `http://127.0.0.1:8080/convert?${params.toString()}`,
+            {
+              method: "POST",
+              headers: { "Content-Type": "text/html" },
+              body: html,
+              signal: controller.signal,
+            }
+          );
+
+          clearTimeout(timeoutId);
+          currentRequest = null;
+
+          if (response.ok) {
+            const arrayBuffer = await response.arrayBuffer();
+            const pdfElement = await renderPDF(new Uint8Array(arrayBuffer));
+
+            if (currentPdfContainer) {
+              currentPdfContainer.remove();
+            }
+
+            pdfContainer.appendChild(pdfElement);
+            currentPdfContainer = pdfElement;
+
+            requestAnimationFrame(() => {
+              pdfContainer.scrollTop = currentScrollTop;
+            });
+
+            showStatus("PDF updated successfully", "success");
+          } else {
+            const errorText = await response.text();
+            pdfContainer.innerHTML = `
+                        <div class="placeholder">
+                            <div>Conversion Failed</div>
+                            <div class="error-details">${errorText}</div>
+                            <div class="error-details">Check your HTML for syntax errors, invalid fonts, or external resources</div>
+                        </div>
+                    `;
+            currentPdfContainer = null;
+            showStatus("Conversion failed - check HTML syntax", "error");
+          }
+        } catch (error) {
+          if (error.name === "AbortError") {
+            pdfContainer.innerHTML = `
+                        <div class="placeholder">
+                            <div>Conversion Cancelled</div>
+                            <div class="error-details">The conversion was taking too long and was cancelled</div>
+                        </div>
+                    `;
+            showStatus("Conversion cancelled due to timeout", "warning");
+          } else {
+            pdfContainer.innerHTML = `
+                        <div class="placeholder">
+                            <div>Connection Error</div>
+                            <div class="error-details">${error.message}</div>
+                            <div class="error-details">Make sure the server is running on localhost:8080</div>
+                        </div>
+                    `;
+            showStatus("Connection error", "error");
+          }
+          currentPdfContainer = null;
+          currentRequest = null;
+        } finally {
+          loadingSpinner.style.display = "none";
+          cancelBtn.style.display = "none";
+        }
+      }
+
+      function clearEditor() {
+        htmlEditor.value = "";
+        pdfContainer.innerHTML =
+          '<div class="placeholder">Enter HTML content to see PDF preview</div>';
+        currentPdfContainer = null;
+
+        if (currentRequest) {
+          currentRequest.abort();
+          currentRequest = null;
+        }
+        loadingSpinner.style.display = "none";
+        cancelBtn.style.display = "none";
+      }
+    </script>
+  </body>
+</html>
